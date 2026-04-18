@@ -1,0 +1,98 @@
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+
+// --- إعدادات الشبكة ---
+const char* ssid = "اسم_شبكتك_هنا"; 
+const char* password = "كلمة_مرور_الشبكة";
+
+ESP8266WebServer server(80);
+
+// --- إعدادات الحساس ---
+const int trigPin = D5;
+const int echoPin = D6;
+
+long duration;
+int distance;
+
+// --- دالة تصميم صفحة الويب ---
+String getHTML() {
+  String html = "<!DOCTYPE html><html lang='ar' dir='rtl'>";
+  html += "<head><meta charset='UTF-8'>";
+  html += "<meta name='viewport' content='width=device-width, initial-scale=1.0'>";
+  html += "<meta http-equiv='refresh' content='1'>"; // تحديث الصفحة كل ثانية واحدة تلقائياً
+  html += "<title>نظام التنبيه الذكي</title>";
+  html += "<style>";
+  html += "body { font-family: Arial, sans-serif; background-color: #f4f4f9; text-align: center; padding-top: 50px; }";
+  html += ".container { background: white; margin: auto; padding: 20px; border-radius: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); width: 80%; max-width: 400px; }";
+  html += ".distance { font-size: 60px; font-weight: bold; color: #2c3e50; margin: 20px 0; }";
+  html += ".alert { padding: 15px; border-radius: 10px; font-weight: bold; }";
+  html += ".safe { background-color: #d4edda; color: #155724; }";
+  html += ".danger { background-color: #f8d7da; color: #721c24; animation: blink 1s infinite; }";
+  html += "@keyframes blink { 0% {opacity: 1;} 50% {opacity: 0.5;} 100% {opacity: 1;} }";
+  html += "</style></head><body>";
+  
+  html += "<div class='container'>";
+  html += "<h1>رصد المسافة</h1>";
+  html += "<div class='distance'>" + String(distance) + " سم</div>";
+  
+  if (distance < 20 && distance > 0) {
+    html += "<div class='alert danger'>⚠️ تنبيه: جسم قريب جداً!</div>";
+  } else {
+    html += "<div class='alert safe'>✅ الوضع آمن</div>";
+  }
+  
+  html += "</div></body></html>";
+  return html;
+}
+
+void setup() {
+  // إعداد المنافذ
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+  
+  Serial.begin(115200);
+  delay(10);
+
+  // الاتصال بالواي فاي
+  Serial.println();
+  Serial.print("Connecting to ");
+  Serial.println(ssid);
+  WiFi.begin(ssid, password);
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("");
+  Serial.println("WiFi connected");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP()); // هذا العنوان الذي ستكتبه في المتصفح
+
+  // تشغيل السيرفر
+  server.on("/", []() {
+    server.send(200, "text/html", getHTML());
+  });
+
+  server.begin();
+  Serial.println("HTTP server started");
+}
+
+void loop() {
+  // قياس المسافة باستخدام الأمواج فوق الصوتية
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  
+  duration = pulseIn(echoPin, HIGH);
+  distance = duration * 0.034 / 2; // حساب المسافة بالسنتيمتر
+
+  // طباعة المسافة في السيريال للتأكد من عمل الحساس
+  Serial.print("Distance: ");
+  Serial.println(distance);
+
+  server.handleClient(); // الاستجابة لطلبات المتصفح
+  delay(100); // تأخير بسيط لاستقرار القراءات
+}
